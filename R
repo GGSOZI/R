@@ -10,7 +10,7 @@ local Brand = {
 	Title = "Reanimator",
 	Link = "discord.gg/empgqd5qpq",
 	Owner = "DuaKNo",
-	Text = "By DuaKNo",
+	Text = "By DuaKNo/fixed by Scriptblabla",
 	Duration = 4,
 }
 
