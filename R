@@ -64,7 +64,7 @@ local Settings = {
 	RemoveOldHumanoid = false,
 	RemoveOldHead = false,
 	RespawnDelay = math.max(Players.RespawnTime, 1) + 0.5,
-	Method = 3,
+	Method = 2,
 	AlignMode = 2,
 }
 
