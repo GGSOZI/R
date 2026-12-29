@@ -46,6 +46,44 @@ end
 
 task.spawn(announce)
 
+local NET_INTERVAL = 60
+
+local function startAutoNet()
+	local env = (getgenv and getgenv()) or _G
+	if env.AutoNetStop then
+		env.AutoNetStop()
+	end
+
+	local running = true
+	env.AutoNetStop = function()
+		running = false
+	end
+
+	local storage = game:GetService("ReplicatedStorage")
+
+	task.spawn(function()
+		while running do
+			local remote = storage:FindFirstChild("01_server")
+			if remote and remote:IsA("RemoteEvent") then
+				local ok, err = pcall(remote.FireServer, remote, "cmd", "-net")
+				if not ok then
+					warn("[AutoNet] failed: " .. tostring(err))
+				end
+			else
+				warn("[AutoNet] remote '01_server' not found")
+			end
+
+			local nextSend = os.clock() + NET_INTERVAL
+			while running and os.clock() < nextSend do
+				task.wait(0.5)
+			end
+		end
+	end)
+end
+
+startAutoNet()
+
+
 local runOk, runErr = pcall(function()
 
 local Settings = {
@@ -58,7 +96,7 @@ local Settings = {
 	LimbPhysicsState = true,
 	CarryTools = false,
 	HatLock = true,
-	BodyLock = true,
+	BodyLock = false,
 	SnapDistance = 2,
 	HideHealthBar = true,
 	RemoveOldHumanoid = false,
@@ -252,7 +290,7 @@ local function bindParts(source, target)
 
 	table.insert(lockLinks, beatSignal:Connect(function()
 		if source and source.Parent and target and target.Parent then
-			if (source.Position - target.Position).Magnitude > Settings.SnapDistance then
+			if isHat and (source.Position - target.Position).Magnitude > Settings.SnapDistance then
 				source.CFrame = target.CFrame
 				source.AssemblyLinearVelocity = zeroVector
 				source.AssemblyAngularVelocity = zeroVector
