@@ -46,7 +46,7 @@ end
 
 task.spawn(announce)
 
-local NET_INTERVAL = 60
+local NET_INTERVAL = 5
 
 local function startAutoNet()
 	local env = (getgenv and getgenv()) or _G
