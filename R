@@ -9,7 +9,7 @@ local Brand = {
 	Title = "Reanimator",
 	Link = "discord.gg/empgqd5qpq",
 	Owner = "DuaKNo",
-	Text = "By DuaKNo/fixed by Scriptblabla",
+	Text = "By DuaKNo/fixed by Scripterblabla",
 	Duration = 4,
 }
 
@@ -97,6 +97,7 @@ local Settings = {
 	RemoveOldHead = false,
 	RespawnDelay = math.max(Players.RespawnTime, 1) + 0.5,
 	Method = 3,
+	R15ToR6 = false, -- true = R15 avatars become R6 (default R15 walk anims stop working)
 }
 
 local player = Players.LocalPlayer
@@ -168,10 +169,19 @@ local function findChildOf(parent, childName, className)
 	return nil
 end
 
-local XZ, UP = Vector3.new(8, 0, 8), Vector3.new(0.1, 25.1, 0.1)
+local XZ, UP = Vector3.new(1, 0, 1), Vector3.new(0, 25.1, 0)
 
+-- netless from the Maddox reanimator
 local function defaultNetless(velocity)
-	return velocity.Magnitude < 0.1 and UP or velocity * XZ + UP
+	local mag = velocity.Magnitude
+	if mag > 1 and mag < 100 then
+		local unit = velocity.Unit
+		if unit.Y > 0.25 or unit.Y < -0.75 then
+			return velocity * (25.1 / velocity.Y)
+		end
+		velocity = unit * 125
+	end
+	return velocity * XZ + UP
 end
 
 local netlessFn = defaultNetless
@@ -181,7 +191,7 @@ end
 
 local lost -- a part u dont own anymore
 
-local function bindParts(source, target)
+local function bindParts(source, target, holdJoint)
 	source.CustomPhysicalProperties = PhysicalProperties.new(0, 0, 0, 0, 0)
 
 	local isHat = source.Parent and source.Parent:IsA("Accessory")
@@ -204,6 +214,8 @@ local function bindParts(source, target)
 	table.insert(links, beatSignal:Connect(function(dt)
 		if not (source.Parent and target.Parent) then return stop() end
 		if source.Anchored then return end
+		-- dont move the head while the neck is still on, it drags the torso
+		if holdJoint and holdJoint.Parent and holdJoint.Part0 and holdJoint.Part1 then return end
 
 		-- only move it if its acutally urs, or u just see it go back on ur screen
 		if source.ReceiveAge ~= 0 then
@@ -597,6 +609,15 @@ end
 noclipLink = stepSignal:Connect(disableCollisions)
 disableCollisions()
 
+local neckJoint
+for _, joint in pairs(holder:GetDescendants()) do
+	if joint:IsA("JointInstance") and headPart and torsoPart
+		and ((joint.Part0 == torsoPart and joint.Part1 == headPart)
+			or (joint.Part0 == headPart and joint.Part1 == torsoPart)) then
+		neckJoint = joint
+	end
+end
+
 for _, marker in pairs(holder:GetDescendants()) do
 	if marker.ClassName == "Script" and table.find(markerNames, marker.Name) then
 		local sourcePart = marker.Parent
@@ -605,7 +626,7 @@ for _, marker in pairs(holder:GetDescendants()) do
 				if otherMarker.ClassName == "Script" and otherMarker.Name == marker.Name and not otherMarker:IsDescendantOf(holder) then
 					local targetPart = otherMarker.Parent
 					if targetPart.ClassName == sourcePart.ClassName and targetPart.Name == sourcePart.Name then
-						bindParts(sourcePart, targetPart)
+						bindParts(sourcePart, targetPart, sourcePart == headPart and neckJoint or nil)
 						break
 					end
 				end
@@ -647,6 +668,77 @@ for _, inst in pairs(char:GetDescendants()) do
 			end
 		end
 	end
+end
+
+-- R15 to R6: the invisible R15 parts get welded inside R6 parts, so your real parts follow them
+local function convertToR6()
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	local base = findChildOf(char, "HumanoidRootPart", "BasePart")
+	if not (humanoid and base and humanoid.RigType == Enum.HumanoidRigType.R15) then
+		return
+	end
+	humanoid.RequiresNeck = false
+	local start = base.CFrame
+	for _, part in pairs(char:GetChildren()) do
+		if part:IsA("BasePart") then
+			for _, joint in pairs(part:GetChildren()) do
+				if joint:IsA("Motor6D") then
+					joint.Part0 = nil
+				end
+			end
+		end
+	end
+
+	local function limb(name, size, pieces)
+		local new = base:Clone()
+		new:ClearAllChildren()
+		new.Name, new.Size, new.CFrame = name, size, start
+		new.Anchored, new.CanCollide, new.Transparency = false, false, 1
+		for pieceName, height in pairs(pieces) do
+			local piece = findChildOf(char, pieceName, "BasePart")
+			if piece then
+				local weld = Instance.new("Weld")
+				weld.Part0, weld.Part1, weld.C0 = new, piece, CFrame.new(0, height, 0)
+				weld.Parent = piece
+				piece.Massless = true
+				piece.Name = "R15_" .. pieceName
+				piece.Parent = new
+			end
+		end
+		new.Parent = char
+		return new
+	end
+
+	local small = Vector3.new(1, 2, 1)
+	local root = limb("HumanoidRootPart", Vector3.new(2, 2, 1), { HumanoidRootPart = 0 })
+	local torso = limb("Torso", Vector3.new(2, 2, 1), { UpperTorso = 0.2, LowerTorso = -0.8 })
+	local head = limb("Head", Vector3.new(2, 1, 1), { Head = 0 })
+	local rightArm = limb("Right Arm", small, { RightHand = -0.849, RightLowerArm = -0.174, RightUpperArm = 0.415 })
+	local leftArm = limb("Left Arm", small, { LeftHand = -0.849, LeftLowerArm = -0.174, LeftUpperArm = 0.415 })
+	local rightLeg = limb("Right Leg", small, { RightFoot = -0.85, RightLowerLeg = -0.29, RightUpperLeg = 0.49 })
+	local leftLeg = limb("Left Leg", small, { LeftFoot = -0.85, LeftLowerLeg = -0.29, LeftUpperLeg = 0.49 })
+
+	local flat = CFrame.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0)
+	local right = CFrame.new(0, 0, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0)
+	local left = CFrame.new(0, 0, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0)
+	local function joint(name, part0, part1, c0, c1, turn)
+		local motor = Instance.new("Motor6D")
+		motor.Name, motor.Part0, motor.Part1 = name, part0, part1
+		motor.C0, motor.C1 = CFrame.new(c0) * turn, CFrame.new(c1) * turn
+		motor.Parent = part0
+	end
+	joint("RootJoint", root, torso, Vector3.zero, Vector3.zero, flat)
+	joint("Neck", torso, head, Vector3.new(0, 1, 0), Vector3.new(0, -0.5, 0), flat)
+	joint("Right Shoulder", torso, rightArm, Vector3.new(1, 0.5, 0), Vector3.new(-0.5, 0.5, 0), right)
+	joint("Left Shoulder", torso, leftArm, Vector3.new(-1, 0.5, 0), Vector3.new(0.5, 0.5, 0), left)
+	joint("Right Hip", torso, rightLeg, Vector3.new(1, -1, 0), Vector3.new(0.5, 1, 0), right)
+	joint("Left Hip", torso, leftLeg, Vector3.new(-1, -1, 0), Vector3.new(-0.5, 1, 0), left)
+	humanoid.RigType = Enum.HumanoidRigType.R6
+	humanoid.HipHeight = 0
+end
+
+if Settings.R15ToR6 then
+	convertToR6()
 end
 
 if useAnimate then
